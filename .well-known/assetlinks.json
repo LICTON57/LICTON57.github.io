@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "io.github.licton57.twa",
+    "sha256_cert_fingerprints": ["7D:E9:7E:D2:37:F2:0A:3E:23:0C:98:58:22:0F:CC:83:55:F6:14:1D:BF:F0:25:E5:41:C7:D3:56:9C:15:30:B0"]
+  }
+}]

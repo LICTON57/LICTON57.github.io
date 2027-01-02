@@ -1,0 +1,115 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.webmanifest"><title>Bolt Tag</title>
+<style>body{margin:0;background:#9ccfe8;color:#fff;font-family:sans-serif}#b{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);padding:16px 30px;font-size:22px}</style></head>
+<body><button id="b">Loading...</button>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const V=THREE.Vector3;
+const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.1;R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;R.xr.enabled=true;document.body.appendChild(R.domElement);
+const scene=new THREE.Scene(),sky=new THREE.Color(0x9ccfe8).convertSRGBToLinear();scene.background=sky;scene.fog=new THREE.Fog(sky,25,70);
+const cam=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,100),rig=new THREE.Group();
+const LOBBY=new V(0,.3,40),ARENA=new V(0,.3,8);cam.position.set(0,1.6,0);rig.position.copy(LOBBY);rig.add(cam);scene.add(rig,new THREE.HemisphereLight(0xcfe8ff,0x4a3b22,.85));
+const sun=new THREE.DirectionalLight(0xfff0cf,1.3);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.001;Object.assign(sun.shadow.camera,{left:-16,right:16,top:16,bottom:-16,far:60});scene.add(sun,sun.target);
+// textures painted in code
+function tex(base,kind,rx=1,ry=1){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');x.fillStyle=base;x.fillRect(0,0,256,256);
+ for(let i=0;i<2200;i++){x.fillStyle=Math.random()<.5?'rgba(0,0,0,.13)':'rgba(255,255,255,.09)';const u=Math.random()*256,v=Math.random()*256;
+  if(kind==='bark')x.fillRect(u,v,3,18+Math.random()*30);else if(kind==='grass')x.fillRect(u,v,2,7);else if(kind==='fur')x.fillRect(u,v,1,9);else{x.beginPath();x.arc(u,v,1+Math.random()*(i<60?18:3),0,7);x.fill()}}
+ if(kind==='wood'){x.fillStyle='rgba(0,0,0,.4)';for(let v=0;v<256;v+=64)x.fillRect(0,v,256,4)}
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.encoding=THREE.sRGBEncoding;t.anisotropy=4;return t}
+const std=(color,map,o)=>{const m=new THREE.MeshStandardMaterial(Object.assign({roughness:.85,map:map||null},o));m.color.set(color).convertSRGBToLinear();return m};
+const GRASS=std(0xffffff,tex('#4f8a32','grass',14,14)),BARK=std(0xffffff,tex('#6b4628','bark',3,2)),WOOD=std(0xffffff,tex('#a5733f','wood',2,2)),STONE=std(0xffffff,tex('#858b86','stone',2,2)),LEAF=std(0xffffff,tex('#2f6f34','grass',3,3),{flatShading:true}),SKIN=std(0x2b2220),FUR=tex('#dddddd','fur',2,2),WHITE=std(0xffffff),BLACK=std(0x0a0808,null,{roughness:.3}),GOLD=std(0xffc93a,null,{metalness:.6,roughness:.3}),RED=std(0xc22d2d);
+function mesh(g,m,x,y,z,parent=scene){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;parent.add(o);return o}
+const ball=new THREE.SphereGeometry(1,14,10),cyl=(a,b,h,n=10)=>new THREE.CylinderGeometry(a,b,h,n);
+function blob(m,x,y,z,sx,sy,sz,p){const o=mesh(ball,m,x,y,z,p);o.scale.set(sx,sy,sz);return o}
+const q=new V(),d=new V();
+function push(p,r){let n=null;for(const s of solids){if(s.box.distanceToPoint(p)>r)continue;for(const t of s.tris){t.closestPointToPoint(p,q);d.subVectors(p,q);const l=d.length();
+ if(l<r&&l>1e-5){d.divideScalar(l);p.addScaledVector(d,r-l);n=d.clone()}}}return n}
+
+const solids=[];
+function solid(geo,m,x,y,z){const o=mesh(geo,m,x,y,z),g=geo.index?geo.toNonIndexed():geo.clone();g.translate(x,y,z);g.computeBoundingBox();const a=g.attributes.position,tris=[];
+ for(let i=0;i<a.count;i+=3)tris.push(new THREE.Triangle(...[0,1,2].map(k=>new V().fromBufferAttribute(a,i+k))));solids.push({box:g.boundingBox,tris});return o}
+const box=(w,h,l,m,x,y,z)=>solid(new THREE.BoxGeometry(w,h,l),m,x,y,z);
+function tree(x,z,h=8,hit=true){(hit?solid:mesh)(cyl(.55,.85,h),BARK,x,h/2,z);for(const[a,b,c,r]of[[0,.4,0,2],[1.2,-.3,.5,1.3],[-1.1,-.2,-.6,1.4]])mesh(new THREE.IcosahedronGeometry(r,1),LEAF,x+a,h+b,z+c)}
+// forest arena
+box(30,.5,30,GRASS,0,-.25,0);
+for(const k of[-15,15]){box(30,6,.6,STONE,0,3,k);box(.6,6,30,STONE,k,3,0)}
+[[-7,-7],[7,-7],[-7,7],[7,7]].forEach(([x,z])=>{tree(x,z,7);box(4,.3,4,WOOD,x,3.15,z)});
+for(let i=0;i<6;i++)box(1.6,.3,1.6,WOOD,-5+i*2,.5+Math.sin(i/5*3.14)*2.5,0);
+[[0,-7],[-10,0],[10,0]].forEach(([x,z])=>tree(x,z,6));
+for(let i=0;i<9;i++){const x=Math.sin(i*2.4)*12,z=Math.cos(i*1.7)*11;solid(new THREE.DodecahedronGeometry(.5+i%3*.3),STONE,x,.25,z)}
+for(let i=0;i<28;i++){const a=i/28*6.283;tree(Math.sin(a)*21,Math.cos(a)*19,8+i%4,false)}
+// treehouse lobby
+const LZ=40;box(16,.5,16,WOOD,0,-.25,LZ);
+for(const k of[-8,8]){box(16,3,.5,BARK,0,1.5,LZ+k);box(.5,3,16,BARK,k,1.5,LZ)}
+for(const x of[-7.5,7.5])for(const z of[-7.5,7.5]){tree(x,LZ+z,6);const l=new THREE.PointLight(0xffb45e,.5,8);l.position.set(x*.7,2.6,LZ+z*.7);scene.add(l);blob(std(0xffd27a,null,{emissive:0xffaa33}),x*.7,2.6,LZ+z*.7,.12,.16,.12)}
+function sign(text,x,y,z,w=1.2,ry=0){const c=document.createElement('canvas');c.width=512;c.height=128;const g=c.getContext('2d');g.fillStyle='#3a2412';g.fillRect(0,0,512,128);g.fillStyle='#ffe9b0';g.font='bold 62px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(text,256,66,490);
+ const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;const o=mesh(new THREE.PlaneGeometry(w,w/4),new THREE.MeshBasicMaterial({map:t}),x,y,z);o.rotation.y=ry;return o}
+sign('BOLT TAG',0,3.2,LZ-7.6,6);sign('Tap a pad with your hand',0,2.3,LZ-7.6,3.5);
+// sounds and music made in code
+let ac;function beep(f,len,type='triangle',vol=.25){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.value=f;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+len);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+len)}
+function audio(){if(ac)return;ac=new AudioContext();let n=0;const tune=[220,330,440,330,262,392,523,392,175,262,349,262,196,294,392,494];setInterval(()=>beep(tune[n++%16],.3,'sine',.05),220)}
+// monkeys
+const HATS=['NONE','CROWN','CAP','HORNS','FLOWER','HALO'],FURS=[0x6b4a2f,0x222222,0xe8e2d6,0xff7a1a,0x3b82f6,0x8b5cf6,0x22c55e,0xff4fa3];
+function monkey(c){const g=new THREE.Group(),fur=std(c,FUR);scene.add(g);
+ blob(fur,0,0,0,.36,.42,.28,g);blob(SKIN,0,-.03,.2,.22,.28,.12,g);blob(fur,0,.52,.02,.25,.25,.23,g);blob(SKIN,0,.46,.2,.18,.13,.1,g);
+ for(const s of[-1,1]){blob(fur,s*.25,.6,0,.09,.09,.05,g);blob(WHITE,s*.08,.58,.23,.05,.055,.03,g);blob(BLACK,s*.08,.58,.258,.027,.03,.015,g);
+  const a=mesh(cyl(.1,.085,.62),fur,s*.42,-.1,.05,g);a.rotation.z=s*.3;blob(SKIN,s*.52,-.44,.06,.12,.09,.14,g);blob(fur,s*.18,-.42,0,.14,.17,.15,g)}
+ const hat=new THREE.Group();hat.position.y=.76;g.add(hat);return{g,fur,hat}}
+function wear(m,n){m.hat.clear();const h=m.hat;
+ if(n===1){mesh(cyl(.15,.14,.07),GOLD,0,0,0,h);for(let i=0;i<5;i++)mesh(new THREE.ConeGeometry(.04,.1,6),GOLD,Math.sin(i*1.256)*.13,.08,Math.cos(i*1.256)*.13,h)}
+ if(n===2){blob(RED,0,-.02,0,.2,.11,.2,h);mesh(new THREE.BoxGeometry(.2,.025,.16),RED,0,-.02,.22,h)}
+ if(n===3)for(const s of[-1,1])mesh(new THREE.ConeGeometry(.055,.2,8),WHITE,s*.15,.04,0,h).rotation.z=-s*.5;
+ if(n===4){for(let i=0;i<6;i++)blob(std(0xff6fb5),.14+Math.sin(i*1.05)*.06,0,.08+Math.cos(i*1.05)*.06,.04,.025,.04,h);blob(GOLD,.14,.02,.08,.03,.03,.03,h)}
+ if(n===5)mesh(new THREE.TorusGeometry(.16,.022,8,24),GOLD,0,.13,0,h).rotation.x=1.57}
+const bots=[0xff4fa3,0x33aaff,0x8bdd2d,0xffb020].map((c,i)=>{const m=monkey(c);m.g.position.set([-10,10,-4,4][i],.6,-10);wear(m,[2,1,3,4][i]);return Object.assign(m,{c,turn:Math.random()*6})});
+// your hands
+const hands=[0,1].map(i=>{const grip=R.xr.getControllerGrip(i),ctl=R.xr.getController(i);rig.add(grip,ctl);const model=new THREE.Group(),inner=new THREE.Group(),fur=std(FURS[0],FUR);model.add(inner);scene.add(model);
+ blob(SKIN,0,0,0,.065,.035,.07,inner);blob(fur,0,.012,.01,.07,.035,.07,inner);const arm=mesh(cyl(.052,.068,.26),fur,0,0,.17,inner);arm.rotation.x=1.57;
+ const finger=(x,z,ry)=>{const a=new THREE.Group();a.position.set(x,0,z);a.rotation.y=ry;inner.add(a);blob(SKIN,0,0,-.028,.019,.019,.038,a);const b=new THREE.Group();b.position.z=-.055;a.add(b);blob(SKIN,0,0,-.022,.017,.017,.032,b);return[a,b]};
+ const fingers=[finger(-.038,-.055,.08),finger(0,-.062,0),finger(.038,-.055,-.08),finger(.058,0,-.8)];
+ const h={grip,model,inner,fur,fingers,src:null,pos:null,n:null,touch:false};ctl.addEventListener('connected',e=>{h.src=e.data;inner.scale.x=e.data.handedness==='left'?1:-1;inner.rotation.z=e.data.handedness==='left'?-1.3:1.3});ctl.addEventListener('disconnected',()=>h.src=null);return h});
+function pose(h){h.model.position.copy(h.pos);h.grip.getWorldQuaternion(h.model.quaternion);const p=h.src&&h.src.gamepad;if(!p)return;
+ h.fingers.forEach((f,i)=>{const v=p.buttons[i?1:0]?.value||0;f.forEach(j=>j.rotation.x=-v*1.2)})}
+// cosmetics
+let look={fur:0,hat:0};try{Object.assign(look,JSON.parse(localStorage.getItem('boltlook')))}catch(e){}
+const me=monkey(FURS[0]);me.g.position.set(0,.9,LZ-4.5);mesh(cyl(.7,.8,.4,20),STONE,0,.2,LZ-4.5);
+function dress(){me.fur.color.set(FURS[look.fur]).convertSRGBToLinear();hands.forEach(h=>h.fur.color.copy(me.fur.color));wear(me,look.hat);try{localStorage.setItem('boltlook',JSON.stringify(look))}catch(e){}}
+const pads=[];
+function pad(x,z,m,label,fn,ry=0){mesh(cyl(.09,.14,.9),BARK,x,.45,z);const top=mesh(cyl(.17,.17,.09,16),m,x,.95,z);sign(label,x,1.3,z,.65,ry);pads.push({p:top.position,fn})}
+FURS.forEach((c,i)=>pad(-4,LZ-4+i*.95,std(c),'FUR '+(i+1),()=>{look.fur=i;dress()},Math.PI/2));
+HATS.forEach((n,i)=>pad(4,LZ-3+i*.95,GOLD,n,()=>{look.hat=i;dress()},-Math.PI/2));
+dress();
+function go(to){rig.position.x+=to.x-headP.x;rig.position.z+=to.z-headP.z;rig.position.y=.3;vel.set(0,0,0);hands.forEach(h=>{h.pos=h.n=null});headP.set(to.x,1.9,to.z);inGame=to===ARENA;if(inGame)setIt(-1);beep(660,.3)}
+let inGame=false,it=0,wait=5,tags=0,got=0; // it: -1 = you, otherwise monkey number
+pad(0,LZ-2,std(0x27c93f),'PLAY',()=>go(ARENA));pad(0,11,RED,'LOBBY',()=>go(LOBBY));
+const cv=document.createElement('canvas');cv.width=512;cv.height=200;const cx=cv.getContext('2d'),board=new THREE.CanvasTexture(cv);board.encoding=THREE.sRGBEncoding;
+for(const[x,y,z,r]of[[-14.6,5,0,Math.PI/2],[0,5,-14.6,0]])mesh(new THREE.PlaneGeometry(7,2.7),new THREE.MeshBasicMaterial({map:board}),x,y,z).rotation.y=r;
+function paint(){cx.fillStyle='#2a1a0c';cx.fillRect(0,0,512,200);cx.fillStyle=it<0?'#ff6060':'#9dff70';cx.textAlign='center';cx.font='bold 48px sans-serif';cx.fillText(it<0?"YOU'RE IT!":'RUN!',256,70);cx.fillStyle='#fff';cx.font='32px sans-serif';cx.fillText('Your tags: '+tags+'   Caught: '+got,256,145);board.needsUpdate=true;
+ bots.forEach((b,i)=>b.fur.color.set(it===i?0xcc0000:b.c).convertSRGBToLinear());hands.forEach(h=>h.fur.emissive.set(inGame&&it<0?0x550000:0))}
+function setIt(i){it=i;wait=3;beep(i<0?110:880,.5,'square');paint()}
+function robots(dt){wait-=dt;bots.forEach((b,i)=>{const p=b.g.position,dir=new V();b.turn+=dt;
+  if(it===i){if(wait>0)return;dir.subVectors(headP,p)}else{const foe=it<0?headP:bots[it].g.position;dir.subVectors(p,foe);if(dir.length()>9)dir.set(Math.sin(b.turn*.7),0,Math.cos(b.turn*.5))}
+  dir.y=0;dir.normalize().applyAxisAngle(new V(0,1,0),Math.sin(b.turn*2+i)*.6);p.addScaledVector(dir,(it===i?2.6:2.2)*dt);p.y=.6;push(p,.45);p.y=.6;p.x=THREE.MathUtils.clamp(p.x,-14,14);p.z=THREE.MathUtils.clamp(p.z,-14,14);b.g.rotation.y=Math.atan2(dir.x,dir.z)});
+ if(wait>0)return;
+ if(it<0){bots.forEach((b,i)=>{if(wait<=0&&hands.some(h=>h.pos.distanceTo(b.g.position)<.65)){tags++;setIt(i)}})}
+ else{const p=bots[it].g.position;if(p.distanceTo(headP)<1){got++;setIt(-1)}else bots.forEach((b,i)=>{if(wait<=0&&i!==it&&b.g.position.distanceTo(p)<.8)setIt(i)})}}
+paint();
+// movement
+let vel=new V(),last=0;const headP=new V();
+function move(dt){rig.updateMatrixWorld(true);const fix=new V();let count=0;
+ for(const h of hands){const want=h.grip.getWorldPosition(new V());if(!h.pos)h.pos=want.clone();
+  if(h.n&&d.subVectors(want,h.pos).dot(h.n)<.02&&want.distanceTo(h.pos)<1){fix.add(h.pos).sub(want);count++}
+  else{h.n=null;const steps=Math.min(20,1+Math.ceil(h.pos.distanceTo(want)/.05)),from=h.pos.clone();
+   for(let i=1;i<=steps&&!h.n;i++){h.pos.lerpVectors(from,want,i/steps);h.n=push(h.pos,.09)}
+   if(h.n){beep(150+Math.random()*60,.07);fix.add(h.pos).sub(want);count++}}}
+ if(count){fix.divideScalar(count);rig.position.add(fix);vel.lerp(fix.divideScalar(dt).clampLength(0,7),.5)}
+ else{vel.y-=9.8*dt;rig.position.addScaledVector(vel,dt)}
+ rig.updateMatrixWorld(true);R.xr.getCamera(cam).getWorldPosition(headP);const before=headP.clone(),n=push(headP,.2);
+ if(n){rig.position.add(headP.sub(before));const into=vel.dot(n);if(into<0)vel.addScaledVector(n,-into)}
+ if(rig.position.y<-8){rig.position.copy(inGame?ARENA:LOBBY);vel.set(0,0,0);hands.forEach(h=>{h.pos=h.n=null})}}
+R.setAnimationLoop(t=>{const dt=Math.min(.033,(t-last)/1000||.011);last=t;
+ if(R.xr.isPresenting){move(dt);if(inGame)robots(dt);hands.forEach(h=>{if(!h.pos)return;pose(h);const on=pads.some(p=>Math.hypot(h.pos.x-p.p.x,h.pos.z-p.p.z)<.22&&Math.abs(h.pos.y-p.p.y)<.18&&(!h.touch&&(h.touch=p),true));if(!on)h.touch=false;else if(h.touch&&h.touch!==true){const p=h.touch;h.touch=true;p.fn()}})}const f=R.xr.isPresenting?headP:LOBBY;sun.position.set(f.x+6,18,f.z+8);sun.target.position.set(f.x,0,f.z);me.g.rotation.y=Math.sin(t/1500)*.6;R.render(scene,cam)});
+const btn=document.getElementById('b');btn.textContent='Enter VR';
+navigator.xr?.addEventListener('sessiongranted',()=>btn.onclick());
+btn.onclick=async()=>{if(!navigator.xr||!await navigator.xr.isSessionSupported('immersive-vr')){btn.textContent='Open this on your Quest, over https';return}
+ audio();const s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});await R.xr.setSession(s)};
+</script></body></html>
